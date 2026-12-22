@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Tini</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#f58fae">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Tini">
+<link rel="apple-touch-icon" href="icono-180.png"><link rel="icon" href="icono-180.png">
+<style>
+html,body{height:100%}body{margin:0;background:#f58fae;color:#241418;font:700 18px/1.4 system-ui,sans-serif;display:grid;place-content:center;justify-items:center;gap:16px;text-align:center;padding:20px;box-sizing:border-box}
+img{width:150px;border-radius:34px}p{margin:0;max-width:26ch}form{display:grid;gap:10px;width:min(300px,84vw)}input,button{font:700 17px system-ui,sans-serif;min-height:48px;border:0;border-radius:24px;padding:0 18px;box-sizing:border-box;width:100%}button{background:#241418;color:#fff}[hidden]{display:none}
+</style>
+</head>
+<body>
+<img src="icono-180.png" alt="Tini" width="180" height="180">
+<p id="t">Abriendo…</p>
+<form id="f" hidden><input id="c" autocomplete="off" aria-label="Enlace o clave de la tarjeta" placeholder="Enlace o clave de la tarjeta"><button>Abrir</button></form>
+<script>
+const $ = i => document.getElementById(i), lee = () => { try { return localStorage.getItem('tini-clave'); } catch { return null; } };
+const limpia = s => { s = (s || '').trim(); const m = s.match(/[?&]k=([\w-]+)/); return m ? m[1] : s; };
+const pide = t => { $('t').textContent = t; $('f').hidden = false; };
+async function abre(k) {
+  if (!k) return pide('Este regalo se abre con el QR de su tarjeta.');
+  $('f').hidden = true; $('t').textContent = 'Abriendo…';
+  let html;
+  try {
+    const r = await fetch('tini.bin'); if (!r.ok) throw new Error('red');
+    const d = new Uint8Array(await r.arrayBuffer());
+    try {
+      const q = Uint8Array.from(atob(k.replace(/-/g, '+').replace(/_/g, '/')), x => x.charCodeAt(0));
+      const c = await crypto.subtle.importKey('raw', q, 'AES-GCM', false, ['decrypt']);
+      html = new TextDecoder().decode(await crypto.subtle.decrypt({name: 'AES-GCM', iv: d.slice(0, 12)}, c, d.slice(12)));
+    } catch { return pide('Esa clave no abre el regalo. Escanea otra vez el QR.'); }
+  } catch { return pide('No hay conexión. Prueba otra vez en un momento.'); }
+  try { localStorage.setItem('tini-clave', k); } catch {}
+  if (!location.search.includes('k=')) history.replaceState(null, '', '?k=' + k);   // para que el icono del móvil guarde el enlace completo
+  document.open(); document.write(html); document.close();
+}
+const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+if (!ios) { const l = document.createElement('link'); l.rel = 'manifest'; l.href = 'manifest.json'; document.head.append(l); }
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+$('f').addEventListener('submit', e => { e.preventDefault(); abre(limpia($('c').value)); });
+abre(limpia(new URLSearchParams(location.search).get('k')) || lee());
+</script>
+</body>
+</html>
